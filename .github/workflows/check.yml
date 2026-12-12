@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,3 +22,26 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - run: node scripts/check.mjs
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    concurrency:
+      group: wiki-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Запустить сборку сайта
+        env:
+          TRIGGER_URL: ${{ secrets.WIKI_TRIGGER_URL }}
+          TRIGGER_TOKEN: ${{ secrets.WIKI_TRIGGER_TOKEN }}
+        run: |
+          if [[ -z "$TRIGGER_URL" || -z "$TRIGGER_TOKEN" ]]; then
+            echo '::warning::Сайт не обновлён: задайте секреты WIKI_TRIGGER_URL и WIKI_TRIGGER_TOKEN'
+            exit 0
+          fi
+          curl --silent --show-error --fail --max-time 30 --output /dev/null \
+            --form-string "token=$TRIGGER_TOKEN" --form-string 'ref=main' "$TRIGGER_URL"
+          echo 'Сборка сайта запущена'
